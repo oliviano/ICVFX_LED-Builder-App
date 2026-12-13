@@ -9,6 +9,7 @@ import { useApp } from '@/store';
 /** Clickable hinge bars for editing individual joint angles. Rendered inside the screen's own space. */
 export function JointsGizmo({ screen: shape }: { screen: Screen }) {
   const isCineMode = useApp((s) => s.camera.isCineMode);
+  const capturing = useApp((s) => s.capturing);
   const selected = useApp((s) => s.selectedJoint);
   const selectJoint = useApp((s) => s.selectJoint);
   const setJointAngle = useApp((s) => s.setJointAngle);
@@ -38,7 +39,7 @@ export function JointsGizmo({ screen: shape }: { screen: Screen }) {
     shape.originY,
   ]);
 
-  if (shape.curveMode !== 'individual' || isCineMode) return null;
+  if (shape.curveMode !== 'individual' || isCineMode || capturing) return null;
 
   const wallHeight = (shape.rows * shape.tileHeight) / 1000;
 

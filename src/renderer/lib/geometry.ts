@@ -187,14 +187,19 @@ export const screenCentre = (screen: Screen): THREE.Vector3 => {
 
 const objName = (name: string) => name.trim().replace(/[^A-Za-z0-9_.-]+/g, '_') || 'Screen';
 
-/** Wavefront OBJ of every screen, in world space (metres, Y-up), one quad per tile with UVs. */
-export const generateScreensOBJ = (screens: Screen[]): string => {
+/**
+ * Wavefront OBJ of the given screens (metres, Y-up), one quad per tile with UVs.
+ * Screens are written where they stand in the scene, unless `atOrigin` is set: then each is
+ * written unplaced, with its origin point at 0,0,0 and facing +Z.
+ */
+export const generateScreensOBJ = (screens: Screen[], { atOrigin = false } = {}): string => {
   const f = (n: number) => n.toFixed(6);
   let out = '# LED Builder Export\n# Units: metres, Y-up\n';
   let base = 0;
 
   for (const screen of screens) {
-    const geometry = generateWallGeometry(screen).applyMatrix4(placementMatrix(screen));
+    const geometry = generateWallGeometry(screen);
+    if (!atOrigin) geometry.applyMatrix4(placementMatrix(screen));
     const pos = geometry.getAttribute('position');
     const uv = geometry.getAttribute('uv');
     const nrm = geometry.getAttribute('normal');

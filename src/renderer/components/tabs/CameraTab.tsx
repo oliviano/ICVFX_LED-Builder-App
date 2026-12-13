@@ -1,4 +1,4 @@
-import { Crosshair, Eye, FilePen, Film, FolderOpen, RefreshCw } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Crosshair, Eye, FilePen, Film, FolderOpen, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { reloadCameras } from '@/actions';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,6 +8,78 @@ import { activeScreen, useApp } from '@/store';
 import { LabeledNumber, SectionTitle, SliderField, ToggleCard } from '../fields';
 
 const FOCAL_PRESETS = [18, 24, 35, 50, 85];
+
+/** Saved cameras: position, aim, lens and sensor. Stored in the project file. */
+function Bookmarks() {
+  const bookmarks = useApp((s) => s.bookmarks);
+  const addBookmark = useApp((s) => s.addBookmark);
+  const applyBookmark = useApp((s) => s.applyBookmark);
+  const updateBookmark = useApp((s) => s.updateBookmark);
+  const renameBookmark = useApp((s) => s.renameBookmark);
+  const removeBookmark = useApp((s) => s.removeBookmark);
+  const iconButton = 'rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200';
+
+  return (
+    <section className="border-t border-zinc-800 pt-5">
+      <SectionTitle
+        icon={Bookmark}
+        aside={
+          <Button variant="secondary" size="xs" title="Save the current camera position and settings" onClick={addBookmark}>
+            <BookmarkPlus /> Save Current
+          </Button>
+        }
+      >
+        Camera Bookmarks
+      </SectionTitle>
+      {bookmarks.length === 0 ? (
+        <p className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-500">
+          Save the camera's position, aim, lens and sensor to come back to it later, or to include it in a report (Report tab).
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          {bookmarks.map((b) => (
+            <li key={b.id} className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/50 py-1 pl-1 pr-1">
+              <Button
+                variant="secondary"
+                size="xs"
+                className="shrink-0"
+                title="Move the camera to this bookmark"
+                onClick={() => applyBookmark(b.id)}
+              >
+                Go
+              </Button>
+              <input
+                aria-label="Bookmark name"
+                value={b.name}
+                onChange={(e) => renameBookmark(b.id, e.target.value)}
+                className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-1 text-xs font-medium text-zinc-200 outline-none focus:bg-zinc-800"
+              />
+              <span className="shrink-0 font-mono text-[10px] text-zinc-500">{b.camera.focalLength}mm</span>
+              <button
+                type="button"
+                title="Overwrite with the current camera"
+                aria-label={`Overwrite ${b.name} with the current camera`}
+                onClick={() => updateBookmark(b.id)}
+                className={iconButton}
+              >
+                <Save className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Delete bookmark"
+                aria-label={`Delete ${b.name}`}
+                onClick={() => removeBookmark(b.id)}
+                className={`${iconButton} hover:text-red-400`}
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export function CameraTab() {
   const config = useApp((s) => s.camera);
@@ -73,8 +145,8 @@ export function CameraTab() {
             <LabeledNumber center label="Tilt" min={-90} max={90} value={Math.round(config.rotX * 10) / 10} onCommit={(v) => update({ rotX: v })} />
           </div>
           <p className="mt-2 text-[10px] italic text-zinc-500">
-            Metres and degrees. You can also fly the camera in the viewport: the controls are listed top-right of the
-            view.
+            Metres and degrees. You can also fly the camera in the viewport: the controls are listed at the bottom of
+            the view.
           </p>
         </section>
       )}
@@ -106,6 +178,8 @@ export function CameraTab() {
           </div>
         </section>
       )}
+
+      <Bookmarks />
 
       <section className="border-t border-zinc-800 pt-5">
         <SectionTitle icon={Film}>Camera Body</SectionTitle>

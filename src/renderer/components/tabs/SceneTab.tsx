@@ -1,13 +1,66 @@
-import { Box, Car, Eye, EyeOff, FileWarning, Move3d, Trash2, Upload, User, Users } from 'lucide-react';
+import { Box, Car, Eye, EyeOff, FileWarning, Move3d, Palette, Trash2, Upload, User, Users } from 'lucide-react';
 import type { SceneObject } from '@shared/types';
 import { importModel, relinkModel } from '@/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { fileName, useApp } from '@/store';
+import { DEFAULT_COLORS } from '@/viewer/SceneObjects';
 import { GizmoModeSwitch, LabeledNumber, PlacementFields, SectionTitle } from '../fields';
 
 const ICONS = { puck: User, car: Car, model: Box } as const;
+
+const SWATCHES = ['#d4d4d8', '#8a8f98', '#1f2023', '#f4f4f5', '#b91c1c', '#1d4ed8', '#15803d', '#d97706'];
+
+/** Base colour of an object. FBX files keep their own materials until a colour is chosen. */
+function ColorField({ object, onChange }: { object: SceneObject; onChange: (color: string | undefined) => void }) {
+  const isFbx = object.kind === 'model' && !!object.path?.toLowerCase().endsWith('.fbx');
+  const shown = object.color ?? DEFAULT_COLORS[object.kind];
+  return (
+    <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-2 text-xs text-zinc-200">
+          <Palette className="size-3.5 text-zinc-400" />
+          {object.kind === 'car' ? 'Paint colour' : 'Base colour'}
+        </span>
+        <button
+          type="button"
+          disabled={!object.color}
+          onClick={() => onChange(undefined)}
+          className="text-[10px] text-zinc-400 underline hover:text-zinc-100 disabled:no-underline disabled:opacity-40"
+        >
+          Reset
+        </button>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="color"
+          aria-label="Pick a colour"
+          value={shown}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-7 w-9 shrink-0 cursor-pointer rounded border border-zinc-700 bg-transparent p-0.5"
+        />
+        {SWATCHES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Colour ${c}`}
+            aria-pressed={object.color === c}
+            onClick={() => onChange(c)}
+            style={{ backgroundColor: c }}
+            className={cn(
+              'size-6 flex-1 rounded border transition-transform hover:scale-110',
+              object.color === c ? 'border-blue-400 ring-1 ring-blue-400' : 'border-zinc-700',
+            )}
+          />
+        ))}
+      </div>
+      {isFbx && !object.color && (
+        <p className="text-[10px] text-zinc-500">Using the file's own materials. Pick a colour to override them.</p>
+      )}
+    </div>
+  );
+}
 
 const UNIT_SCALES: [string, number][] = [
   ['m', 1],
@@ -41,6 +94,8 @@ function ObjectEditor({ object }: { object: SceneObject }) {
           </button>
         </div>
       )}
+
+      <ColorField object={object} onChange={(color) => update({ color })} />
 
       <GizmoModeSwitch mode={gizmoMode} onChange={setGizmoMode} />
       <PlacementFields value={object} onChange={update} />

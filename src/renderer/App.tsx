@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { PanelLeftOpen } from 'lucide-react';
-import { dropFile, exportObj, newProject, openProject, reloadCameras, saveProject, useNotice } from './actions';
+import { dropFile, newProject, openProject, reloadCameras, saveProject, useNotice } from './actions';
+import { ExportObjDialog, openExportObjDialog } from './components/ExportObjDialog';
 import { Sidebar } from './components/Sidebar';
+import { showSidebarTab } from './components/sidebarTab';
 import { Stats } from './components/Stats';
 import { cn } from './lib/utils';
 import { loadPresets, projectName, useApp } from './store';
@@ -24,7 +26,11 @@ export function App() {
       else if (action === 'open') void openProject();
       else if (action === 'save') void saveProject();
       else if (action === 'saveAs') void saveProject(true);
-      else if (action === 'exportObj') void exportObj();
+      else if (action === 'exportObj') openExportObjDialog();
+      else if (action === 'report') {
+        setSidebarOpen(true);
+        showSidebarTab('report');
+      }
       else if (action === 'reloadCameras') void reloadCameras();
       else if (action === 'toggleSidebar') setSidebarOpen((open) => !open);
       else if (action === 'toggleHelp') useApp.getState().toggleHelp();
@@ -102,7 +108,7 @@ export function App() {
           </div>
         )}
       </main>
-
+      <ExportObjDialog />
     </div>
   );
 }

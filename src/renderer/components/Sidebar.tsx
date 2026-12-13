@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Camera, Grid3X3, Image as ImageIcon, PanelLeftClose, Users } from 'lucide-react';
+import { useEffect } from 'react';
+import { Camera, FileText, Grid3X3, Image as ImageIcon, PanelLeftClose, Users } from 'lucide-react';
 import logoUrl from '@/assets/logo-256.png';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -7,26 +7,30 @@ import { projectName, useApp } from '@/store';
 import { CameraTab } from './tabs/CameraTab';
 import { LayoutTab } from './tabs/LayoutTab';
 import { MediaTab } from './tabs/MediaTab';
+import { ReportTab } from './tabs/ReportTab';
 import { SceneTab } from './tabs/SceneTab';
+import { showSidebarTab, useSidebarTab } from './sidebarTab';
 
 const TABS = [
   { id: 'layout', label: 'Layout', icon: Grid3X3, content: LayoutTab },
   { id: 'media', label: 'Media', icon: ImageIcon, content: MediaTab },
   { id: 'camera', label: 'Camera', icon: Camera, content: CameraTab },
   { id: 'scene', label: 'Scene', icon: Users, content: SceneTab },
+  { id: 'report', label: 'Report', icon: FileText, content: ReportTab },
 ] as const;
 
 export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const filePath = useApp((s) => s.filePath);
   const dirty = useApp((s) => s.dirty);
   const isMac = window.api.platform === 'darwin';
-  const [tab, setTab] = useState<string>('layout');
+  const tab = useSidebarTab((s) => s.tab);
+  const setTab = showSidebarTab;
   // Picking an object in the viewport brings up its controls.
   const selectedKind = useApp((s) => s.selection?.kind);
   const selectedId = useApp((s) => s.selection?.id);
   useEffect(() => {
     if (selectedKind === 'object') setTab('scene');
-  }, [selectedKind, selectedId]);
+  }, [selectedKind, selectedId, setTab]);
 
   return (
     <aside className="flex h-full w-[23.5rem] shrink-0 flex-col overflow-hidden border-r border-zinc-800 bg-zinc-950 text-zinc-100">

@@ -53,6 +53,7 @@ export const DEFAULT_PROJECT: Project = {
   screens: [DEFAULT_SCREEN],
   objects: [],
   camera: DEFAULT_CAMERA,
+  bookmarks: [],
   snapshot: DEFAULT_SNAPSHOT,
 };
 

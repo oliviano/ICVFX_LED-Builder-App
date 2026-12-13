@@ -1,9 +1,10 @@
-import { Component, Suspense, useMemo, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { assetUrl, type SceneObject } from '@shared/types';
+import carObj from '@/assets/Car.obj?raw';
 import puckObj from '@/assets/Puck.obj?raw';
 import { placementEuler } from '@/lib/geometry';
 import { useApp } from '@/store';
@@ -25,6 +26,24 @@ function prepare(root: THREE.Object3D, override?: THREE.Material) {
   return root;
 }
 
+// --- Base colour --------------------------------------------------------------
+
+export const DEFAULT_COLORS = { puck: '#d4d4d8', car: '#8a8f98', model: '#d4d4d8' } as const;
+
+/** Gives every mesh under `root` one material of its own, so its colour can change per object. */
+function useClay(root: THREE.Object3D | null, color: string) {
+  const material = useMemo(() => clay(), []);
+  useLayoutEffect(() => {
+    root?.traverse((child) => {
+      if (child instanceof THREE.Mesh) child.material = material;
+    });
+  }, [root, material]);
+  useLayoutEffect(() => {
+    material.color.set(color);
+  }, [material, color]);
+  useEffect(() => () => material.dispose(), [material]);
+}
+
 // --- Stand-in figure --------------------------------------------------------
 
 let puckTemplate: THREE.Group | null | undefined;
@@ -40,110 +59,129 @@ function getPuck(): THREE.Group | null {
   return puckTemplate;
 }
 
-function Puck() {
+function Puck({ color }: { color?: string }) {
+  const tint = color ?? DEFAULT_COLORS.puck;
   const puck = useMemo(() => getPuck()?.clone() ?? null, []);
+  useClay(puck, tint);
   if (puck) return <primitive object={puck} />;
   return (
     <group>
       <mesh position={[0, 0.9, 0]} castShadow>
         <capsuleGeometry args={[0.25, 1.3, 4, 8]} />
-        <meshStandardMaterial color="#d4d4d8" roughness={0.5} />
+        <meshStandardMaterial color={tint} roughness={0.5} />
       </mesh>
       <mesh position={[0, 1.7, 0]} castShadow>
         <sphereGeometry args={[0.2, 32, 32]} />
-        <meshStandardMaterial color="#e4e4e7" roughness={0.3} />
+        <meshStandardMaterial color={tint} roughness={0.3} />
       </mesh>
     </group>
   );
 }
 
 // --- Preset car -------------------------------------------------------------
-// A generic mid-size saloon (4.7 m long, 1.85 m wide, 1.45 m high) for blocking
-// and reflections checks. Its length runs along X, so it sits side-on to a
-// camera looking down the Z axis; the nose points toward +X.
+// An SUV (about 5.0 m long, 2.3 m wide across the mirrors, 1.66 m high), modelled in metres
+// and standing on the floor. The file's nose points along +Z; it is turned so the car sits
+// side-on to a camera looking down the Z axis, nose toward +X.
 
-const CAR_WIDTH = 1.85;
+type PartLook = { color: string; roughness: number; metalness: number; opacity?: number };
 
-function carShape(points: [number, number][]) {
-  const shape = new THREE.Shape();
-  points.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
-  shape.closePath();
-  return shape;
+/** Looks for the parts of Car.obj, matched against each part's name. First match wins. */
+const CAR_PARTS: [RegExp, PartLook][] = [
+  [/Glass/i, { color: '#0b0d10', roughness: 0.05, metalness: 0.9 }],
+  [/Tire/i, { color: '#111111', roughness: 0.95, metalness: 0 }],
+  [/Rim|BrakeDisc|Badges/i, { color: '#c4c7cc', roughness: 0.25, metalness: 0.9 }],
+  [/Caliper/i, { color: '#7a1414', roughness: 0.5, metalness: 0.3 }],
+  [/LightCluster/i, { color: '#e9e6dc', roughness: 0.15, metalness: 0.4 }],
+  [/LicensePlate/i, { color: '#e4e4e7', roughness: 0.6, metalness: 0 }],
+  [/Interior/i, { color: '#1c1c1f', roughness: 0.9, metalness: 0 }],
+  [/Grille|Plastic|Chassis/i, { color: '#151517', roughness: 0.6, metalness: 0.2 }],
+];
+const isPaint = (name: string) => /Paint/i.test(name);
+const paintMaterial = () => new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.7 });
+
+let carTemplate: THREE.Group | null | undefined;
+function getCar(): THREE.Group | null {
+  if (carTemplate === undefined) {
+    try {
+      const root = prepare(new OBJLoader().parse(carObj)) as THREE.Group;
+      const shared = CAR_PARTS.map(([, look]) => new THREE.MeshStandardMaterial(look));
+      const fallback = new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.6, metalness: 0.2 });
+      root.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        if (isPaint(child.name)) return void (child.userData.paint = true);
+        const i = CAR_PARTS.findIndex(([pattern]) => pattern.test(child.name));
+        child.material = i >= 0 ? shared[i] : fallback;
+      });
+      root.rotation.y = Math.PI / 2;
+      carTemplate = root;
+    } catch (err) {
+      console.warn('Failed to parse Car.obj, using placeholder.', err);
+      carTemplate = null;
+    }
+  }
+  return carTemplate;
 }
 
-function extrudeAcross(shape: THREE.Shape, width: number, bevel: number) {
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: width - bevel * 2,
-    bevelEnabled: bevel > 0,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 2,
-  });
-  geometry.translate(0, 0, -(width - bevel * 2) / 2);
-  return geometry;
-}
+function Car({ color }: { color?: string }) {
+  const tint = color ?? DEFAULT_COLORS.car;
+  const car = useMemo(() => getCar()?.clone() ?? null, []);
+  const paint = useMemo(() => paintMaterial(), []);
+  useLayoutEffect(() => {
+    car?.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.userData.paint) child.material = paint;
+    });
+  }, [car, paint]);
+  useLayoutEffect(() => {
+    paint.color.set(tint);
+  }, [paint, tint]);
+  useEffect(() => () => paint.dispose(), [paint]);
 
-function Car() {
-  const { body, cabin } = useMemo(() => {
-    const bodyShape = carShape([
-      [-2.33, 0.4], [-2.35, 0.72], [-2.2, 0.9], [-1.45, 0.96], [0.85, 0.94], [1.75, 0.84],
-      [2.3, 0.7], [2.35, 0.45], [2.2, 0.28], [-2.2, 0.28],
-    ]);
-    const cabinShape = carShape([
-      [-1.5, 0.93], [-0.95, 1.4], [0.15, 1.44], [0.95, 0.94],
-    ]);
-    return { body: extrudeAcross(bodyShape, CAR_WIDTH, 0.06), cabin: extrudeAcross(cabinShape, CAR_WIDTH - 0.28, 0.05) };
-  }, []);
-
-  const wheels: [number, number][] = [
-    [-1.42, 1], [-1.42, -1], [1.42, 1], [1.42, -1],
-  ];
-
+  if (car) return <primitive object={car} />;
   return (
-    <group>
-      <mesh geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial color="#8a8f98" roughness={0.3} metalness={0.7} />
-      </mesh>
-      <mesh geometry={cabin} castShadow>
-        <meshStandardMaterial color="#111318" roughness={0.08} metalness={0.9} />
-      </mesh>
-      {wheels.map(([x, side]) => (
-        <group key={`${x}:${side}`} position={[x, 0.34, side * (CAR_WIDTH / 2 - 0.13)]} rotation={[Math.PI / 2, 0, 0]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.34, 0.34, 0.24, 28]} />
-            <meshStandardMaterial color="#141414" roughness={0.9} />
-          </mesh>
-          <mesh>
-            <cylinderGeometry args={[0.2, 0.2, 0.25, 20]} />
-            <meshStandardMaterial color="#b9bcc2" roughness={0.3} metalness={0.8} />
-          </mesh>
-        </group>
-      ))}
-      {/* Head and tail lights: tells you which way it faces */}
-      <mesh position={[2.33, 0.68, 0]}>
-        <boxGeometry args={[0.04, 0.1, CAR_WIDTH - 0.5]} />
-        <meshBasicMaterial color="#f5f3e6" />
-      </mesh>
-      <mesh position={[-2.33, 0.76, 0]}>
-        <boxGeometry args={[0.04, 0.08, CAR_WIDTH - 0.5]} />
-        <meshBasicMaterial color="#c81e1e" />
-      </mesh>
-    </group>
+    <mesh position={[0, 0.8, 0]} castShadow>
+      <boxGeometry args={[5, 1.6, 2]} />
+      <meshStandardMaterial color={tint} roughness={0.3} metalness={0.7} />
+    </mesh>
   );
 }
 
 // --- Imported OBJ / FBX -----------------------------------------------------
 
-function ObjModel({ url }: { url: string }) {
+function ObjModel({ url, color }: { url: string; color?: string }) {
   const source = useLoader(OBJLoader, url);
   // OBJ files loaded without their .mtl have no usable materials: give them a neutral clay.
-  const model = useMemo(() => prepare(source.clone(), clay()), [source]);
+  const model = useMemo(() => prepare(source.clone()), [source]);
+  useClay(model, color ?? DEFAULT_COLORS.model);
   return <primitive object={model} />;
 }
 
-function FbxModel({ url }: { url: string }) {
+function FbxModel({ url, color }: { url: string; color?: string }) {
   const source = useLoader(FBXLoader, url);
-  const model = useMemo(() => prepare(source.clone()), [source]);
+  // FBX files carry their own materials. Each object gets its own copies so a base colour
+  // can be applied to one without changing the others, and taken off again.
+  const { model, materials } = useMemo(() => {
+    const root = prepare(source.clone());
+    const copies: { material: THREE.Material & { color: THREE.Color }; original: THREE.Color }[] = [];
+    const copy = (m: THREE.Material) => {
+      const c = m.clone();
+      if ('color' in c && c.color instanceof THREE.Color) {
+        copies.push({ material: c as THREE.Material & { color: THREE.Color }, original: c.color.clone() });
+      }
+      return c;
+    };
+    root.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.material = Array.isArray(child.material) ? child.material.map(copy) : copy(child.material);
+      }
+    });
+    return { model: root, materials: copies };
+  }, [source]);
+  useLayoutEffect(() => {
+    for (const { material, original } of materials) {
+      if (color) material.color.set(color);
+      else material.color.copy(original);
+    }
+  }, [materials, color]);
   return <primitive object={model} />;
 }
 
@@ -171,14 +209,14 @@ class ModelBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
 }
 
-function ImportedModel({ path }: { path: string }) {
+function ImportedModel({ path, color }: { path: string; color?: string }) {
   const missing = useApp((s) => s.missing.includes(path));
   if (missing) return <Proxy color="#f59e0b" />;
   const url = assetUrl(path);
   return (
     <ModelBoundary resetKey={url}>
       <Suspense fallback={<Proxy color="#71717a" />}>
-        {path.toLowerCase().endsWith('.fbx') ? <FbxModel url={url} /> : <ObjModel url={url} />}
+        {path.toLowerCase().endsWith('.fbx') ? <FbxModel url={url} color={color} /> : <ObjModel url={url} color={color} />}
       </Suspense>
     </ModelBoundary>
   );
@@ -209,7 +247,13 @@ function ObjectNode({ object }: { object: SceneObject }) {
         grab('object', object.id);
       }}
     >
-      {object.kind === 'puck' ? <Puck /> : object.kind === 'car' ? <Car /> : object.path ? <ImportedModel path={object.path} /> : null}
+      {object.kind === 'puck' ? (
+        <Puck color={object.color} />
+      ) : object.kind === 'car' ? (
+        <Car color={object.color} />
+      ) : object.path ? (
+        <ImportedModel path={object.path} color={object.color} />
+      ) : null}
     </group>
   );
 }

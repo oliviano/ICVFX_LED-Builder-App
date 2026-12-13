@@ -340,6 +340,67 @@ function registerIpc() {
     return result.filePath;
   });
 
+  ipcMain.handle('export:textFiles', async (_e, files: { name: string; text: string }[]) => {
+    if (!mainWindow || !Array.isArray(files) || files.length === 0) return null;
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose a folder for the exported files',
+      buttonLabel: 'Export Here',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const folder = picked.filePaths[0];
+    // Names come from the renderer: keep only the file name part so nothing lands outside the folder.
+    const targets = files
+      .filter((f) => f && typeof f.name === 'string' && typeof f.text === 'string')
+      .map((f) => ({ file: path.join(folder, path.basename(f.name)), text: f.text }));
+    const existing = targets.filter((t) => fs.existsSync(t.file)).map((t) => path.basename(t.file));
+    if (existing.length > 0) {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        buttons: ['Replace', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: existing.length === 1 ? `"${existing[0]}" already exists in this folder.` : `${existing.length} of these files already exist in this folder.`,
+        detail: `${existing.slice(0, 8).join('\n')}${existing.length > 8 ? '\n…' : ''}\n\nReplacing them cannot be undone.`,
+      });
+      if (answer.response !== 0) return null;
+    }
+    for (const t of targets) await fsp.writeFile(t.file, t.text, 'utf8');
+    return { folder, count: targets.length };
+  });
+
+  ipcMain.handle('export:report', async (_e, suggestedName: string, html: string, markdown: string) => {
+    if (!mainWindow || typeof html !== 'string' || typeof markdown !== 'string') return null;
+    const result = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: suggestedName,
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    const pdfPath = result.filePath;
+    const mdPath = pdfPath.replace(/\.pdf$/i, '') + '.md';
+
+    // The page is laid out by a hidden window with scripting off, then printed.
+    const tmpDir = await fsp.mkdtemp(path.join(app.getPath('temp'), 'led-builder-report-'));
+    const tmpFile = path.join(tmpDir, 'report.html');
+    const printer = new BrowserWindow({
+      show: false,
+      width: 1123,
+      height: 794,
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true },
+    });
+    try {
+      await fsp.writeFile(tmpFile, html, 'utf8');
+      await printer.loadFile(tmpFile);
+      const pdf = await printer.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+      await fsp.writeFile(pdfPath, pdf);
+      await fsp.writeFile(mdPath, markdown, 'utf8');
+    } finally {
+      printer.destroy();
+      await fsp.rm(tmpDir, { recursive: true, force: true });
+    }
+    return { pdf: pdfPath, markdown: mdPath };
+  });
+
   ipcMain.handle('cameras:load', async () => {
     try {
       const file = await ensureCamerasFile();
@@ -414,6 +475,7 @@ function buildMenu() {
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenu('saveAs') },
         { type: 'separator' },
         { label: 'Export OBJ…', accelerator: 'CmdOrCtrl+E', click: () => sendMenu('exportObj') },
+        { label: 'Create Report…', accelerator: 'CmdOrCtrl+Shift+E', click: () => sendMenu('report') },
         ...(isMac
           ? []
           : ([{ type: 'separator' }, { role: 'quit' }] as MenuItemConstructorOptions[])),

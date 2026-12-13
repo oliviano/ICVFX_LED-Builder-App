@@ -5,6 +5,7 @@ import { wallStats } from '@/components/Stats';
 import { DEFAULT_CAMERA, DEFAULT_PROJECT, DEFAULT_SCREEN, FACTORY_PRESETS } from '@/data/defaults';
 import { horizontalFov, lookAt, verticalFov, viewportFov } from '@/lib/camera';
 import { calculateWallTransforms, generateScreensOBJ, generateWallGeometry, screenCentre } from '@/lib/geometry';
+import { buildReport, reportMarkdown, screenCurve } from '@/lib/report';
 import { patternSize, patternSpec } from '@/lib/testPattern';
 import { mergeCamera, mergeScreen, normalizeGeometry, parseProject, sanitizePresets, serializeProject } from '@/store';
 
@@ -89,6 +90,13 @@ describe('OBJ export', () => {
     const xs = obj.filter((l) => l.startsWith('v ')).map((l) => Number(l.split(' ')[1]));
     expect(Math.max(...xs.slice(24))).toBeCloseTo(10.75);
   });
+
+  it('can write a screen unplaced, with its origin point at 0,0,0', () => {
+    const placed = generateScreensOBJ([b]);
+    const local = generateScreensOBJ([b], { atOrigin: true });
+    expect(local).not.toBe(placed);
+    expect(local).toBe(generateScreensOBJ([{ ...b, posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0 }]));
+  });
 });
 
 describe('camera maths', () => {
@@ -162,6 +170,7 @@ describe('project files', () => {
         { ...DEFAULT_SCREEN, media: { kind: 'pattern' as const, labels: false, info: false, logo: true, logoPath: '/tmp/logo.png' } },
         { ...DEFAULT_SCREEN, id: 'ceiling', name: 'Ceiling', posY: 4, rotX: -90, originY: 'center' as const, media: { kind: 'file' as const, path: '/tmp/plate.mp4', type: 'video' as const } },
       ],
+      bookmarks: [{ id: 'cam-1', name: 'Wide', camera: { ...DEFAULT_CAMERA, isCineMode: true, focalLength: 24, posX: 2 } }],
       snapshot: { cropToSensor: false, cameraInfo: true },
       objects: [{ id: 'car', name: 'Car', kind: 'car' as const, posX: 1, posY: 0, posZ: 2, rotX: 0, rotY: 30, rotZ: 0, scale: 1, visible: true }],
     };
@@ -204,5 +213,53 @@ describe('test pattern', () => {
     const spec = patternSpec({ ...DEFAULT_SCREEN, columns: 100, rows: 10 }, 4096);
     expect(spec.cellW * 100).toBeLessThanOrEqual(4200);
     expect(spec.cellW).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('report', () => {
+  it('describes a flat screen', () => {
+    const c = screenCurve({ columns: 10, tileWidth: 500, curveMode: 'uniform', curveAngle: 0, curveAngles: [] });
+    expect(c.kind).toBe('flat');
+    expect(c.chord).toBeCloseTo(5, 6);
+    expect(c.depth).toBeCloseTo(0, 6);
+    expect(c.radius).toBeNull();
+  });
+
+  it('measures a uniform curve', () => {
+    // 4 tiles of 1 m with 90 degree joints make a closed square: three sides and back to the start.
+    const square = screenCurve({ columns: 3, tileWidth: 1000, curveMode: 'uniform', curveAngle: 90, curveAngles: [] });
+    expect(square.direction).toBe('concave');
+    expect(square.totalAngle).toBe(180);
+    expect(square.chord).toBeCloseTo(1, 6);
+    expect(square.depth).toBeCloseTo(1, 6);
+    expect(square.radius).toBeCloseTo(Math.SQRT1_2, 6);
+  });
+
+  it('reports individual joint angles and their direction', () => {
+    const c = screenCurve({ columns: 4, tileWidth: 500, curveMode: 'individual', curveAngle: 0, curveAngles: [10, 0, -5] });
+    expect(c.kind).toBe('individual');
+    expect(c.direction).toBe('mixed');
+    expect(c.jointAngles).toEqual([10, 0, -5]);
+    expect(c.totalAngle).toBe(5);
+  });
+
+  it('writes every screen into the markdown', () => {
+    const project = {
+      screens: [
+        { ...DEFAULT_SCREEN, name: 'Main | Wall', columns: 12, rows: 6, curveAngle: 3.5, posZ: -2 },
+        { ...DEFAULT_SCREEN, id: 'b', name: 'Ceiling', columns: 4, rows: 4, rotX: -90, posY: 4 },
+      ],
+      objects: [],
+    };
+    const data = buildReport(project, [{ name: 'Wide', camera: DEFAULT_CAMERA }], BUILTIN_CAMERAS, 'Stage A', new Date('2026-12-13T10:00:00Z'));
+    expect(data.totals).toMatchObject({ screens: 2, panels: 88 });
+    const md = reportMarkdown(data, ['Top view']);
+    expect(md).toContain('# Stage A - LED Screen Report');
+    expect(md).toContain('### Main | Wall');
+    expect(md).toContain('| Main \\| Wall | 72 | 12 x 6 |');
+    expect(md).toContain('| LED panels | 16 (4 columns x 4 rows) |');
+    expect(md).toContain('Concave, 3.5° per joint');
+    expect(md).toContain('| Wide |');
+    expect(md).toContain('- Top view');
   });
 });

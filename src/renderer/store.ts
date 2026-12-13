@@ -117,6 +117,10 @@ export function mergeObject(prev: SceneObject, patch: unknown): SceneObject {
   if (!['puck', 'car', 'model'].includes(o.kind)) o.kind = 'puck';
   o.scale = clamp(o.scale, 0.0001, 10000);
   if (isObj(patch) && typeof patch.path === 'string') o.path = patch.path;
+  if (isObj(patch) && 'color' in patch) {
+    if (typeof patch.color === 'string' && /^#[0-9a-f]{6}$/i.test(patch.color)) o.color = patch.color.toLowerCase();
+    else delete o.color;
+  }
   return o;
 }
 
@@ -161,7 +165,7 @@ export function normalizeProject(raw: unknown): Project {
     const objects: SceneObject[] = c.showStandIn
       ? [mergeObject({ ...DEFAULT_OBJECT, id: newId('obj'), name: 'Stand-In' }, { posX: c.standInPosX, posZ: c.standInPosZ, rotY: c.standInRotY })]
       : [];
-    return { screens: [screen], objects, camera, snapshot: { ...DEFAULT_SNAPSHOT } };
+    return { screens: [screen], objects, camera, bookmarks: [], snapshot: { ...DEFAULT_SNAPSHOT } };
   }
 
   if (!Array.isArray(raw.screens)) throw new Error('This file is not an LED Builder project.');
@@ -180,9 +184,15 @@ export function normalizeProject(raw: unknown): Project {
     .filter(isObj)
     .filter((o) => o.kind !== 'model' || typeof o.path === 'string')
     .map((o) => ({ ...mergeObject({ ...DEFAULT_OBJECT }, o), id: uniqueId(o.id, 'obj') }));
+  const bookmarks = (Array.isArray(raw.bookmarks) ? raw.bookmarks : []).filter(isObj).map((b, i) => ({
+    id: uniqueId(b.id, 'cam'),
+    name: typeof b.name === 'string' && b.name.trim() ? b.name : `Camera ${i + 1}`,
+    camera: mergeCamera(DEFAULT_CAMERA, b.camera),
+  }));
   return {
     screens,
     objects,
+    bookmarks,
     camera: mergeCamera(DEFAULT_CAMERA, raw.camera),
     snapshot: mergeTyped(DEFAULT_SNAPSHOT, raw.snapshot, DEFAULT_SNAPSHOT),
   };
@@ -210,6 +220,8 @@ interface AppState extends Project {
   missing: string[];
   /** Viewport control hints (F1). An app preference, not part of the project. */
   showHelp: boolean;
+  /** True while report views are rendered: editing helpers in the viewport hide themselves. */
+  capturing: boolean;
 
   updateScreen: (id: string, patch: Partial<Screen>) => void;
   addScreen: (duplicateOf?: string) => void;
@@ -224,6 +236,15 @@ interface AppState extends Project {
 
   updateCamera: (patch: Partial<CameraConfig>) => void;
   updateSnapshot: (patch: Partial<SnapshotOptions>) => void;
+  /** Saves the current camera as a bookmark. */
+  addBookmark: () => void;
+  /** Moves the camera to a bookmark and looks through it. */
+  applyBookmark: (id: string) => void;
+  /** Overwrites a bookmark with the current camera. */
+  updateBookmark: (id: string) => void;
+  renameBookmark: (id: string, name: string) => void;
+  removeBookmark: (id: string) => void;
+  setCapturing: (capturing: boolean) => void;
   toggleHelp: () => void;
   /** Selects a screen or object and puts the gizmo on it in move mode. */
   grab: (kind: 'screen' | 'object', id: string) => void;
@@ -256,6 +277,7 @@ export const useApp = create<AppState>((set, get) => ({
   camerasPath: '',
   missing: [],
   showHelp: typeof localStorage === 'undefined' || localStorage.getItem('showHelp') !== '0',
+  capturing: false,
 
   updateScreen: (id, patch) =>
     set((s) => {
@@ -352,6 +374,35 @@ export const useApp = create<AppState>((set, get) => ({
   updateSnapshot: (patch) =>
     set((s) => ({ snapshot: mergeTyped(s.snapshot, patch, DEFAULT_SNAPSHOT), dirty: true })),
 
+  addBookmark: () =>
+    set((s) => {
+      const taken = new Set(s.bookmarks.map((b) => b.name));
+      let n = s.bookmarks.length + 1;
+      while (taken.has(`Camera ${n}`)) n++;
+      const bookmark = { id: newId('cam'), name: `Camera ${n}`, camera: { ...s.camera, isCineMode: true } };
+      return { bookmarks: [...s.bookmarks, bookmark], dirty: true };
+    }),
+
+  applyBookmark: (id) =>
+    set((s) => {
+      const bookmark = s.bookmarks.find((b) => b.id === id);
+      if (!bookmark) return s;
+      return { camera: mergeCamera(s.camera, { ...bookmark.camera, isCineMode: true }), selection: null, dirty: true };
+    }),
+
+  updateBookmark: (id) =>
+    set((s) => ({
+      bookmarks: s.bookmarks.map((b) => (b.id === id ? { ...b, camera: { ...s.camera, isCineMode: true } } : b)),
+      dirty: true,
+    })),
+
+  renameBookmark: (id, name) =>
+    set((s) => ({ bookmarks: s.bookmarks.map((b) => (b.id === id ? { ...b, name } : b)), dirty: true })),
+
+  removeBookmark: (id) => set((s) => ({ bookmarks: s.bookmarks.filter((b) => b.id !== id), dirty: true })),
+
+  setCapturing: (capturing) => set({ capturing }),
+
   toggleHelp: () =>
     set((s) => {
       localStorage.setItem('showHelp', s.showHelp ? '0' : '1');
@@ -434,6 +485,7 @@ export function serializeProject(project: Project): string {
     screens: project.screens,
     objects: project.objects,
     camera: project.camera,
+    bookmarks: project.bookmarks,
     snapshot: project.snapshot,
   };
   return JSON.stringify(file, null, 2);

@@ -14,10 +14,11 @@ export function PlacementGizmo() {
   const selection = useApp((s) => s.selection);
   const mode = useApp((s) => s.gizmoMode);
   const isCineMode = useApp((s) => s.camera.isCineMode);
+  const capturing = useApp((s) => s.capturing);
   const placeSelection = useApp((s) => s.placeSelection);
   const node = useSyncExternalStore(subscribeNodes, () => (selection ? getNode(selection.id) : null));
 
-  if (!selection || !node || isCineMode) return null;
+  if (!selection || !node || isCineMode || capturing) return null;
 
   return (
     <TransformControls

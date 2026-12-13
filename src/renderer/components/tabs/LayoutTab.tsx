@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { FileDown, Grid3X3, Link2, Maximize, Move3d, Sliders } from 'lucide-react';
 import type { OriginX, OriginY, ScreenGeometry } from '@shared/types';
-import { exportObj } from '@/actions';
+import { openExportObjDialog } from '@/components/ExportObjDialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TILE_PRESETS } from '@/data/tilePresets';
@@ -274,7 +274,7 @@ export function LayoutTab() {
       </section>
 
       <section className="border-t border-zinc-800 pt-5">
-        <Button className="w-full font-bold" onClick={() => void exportObj()}>
+        <Button className="w-full font-bold" onClick={openExportObjDialog}>
           <FileDown /> Export .OBJ
         </Button>
         <p className="mt-2 text-center text-[10px] text-zinc-500">

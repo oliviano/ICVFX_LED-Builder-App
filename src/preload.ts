@@ -9,9 +9,11 @@ const api: DesktopApi = {
     confirmDiscard: () => ipcRenderer.invoke('project:confirmDiscard'),
     setDocument: (state) => ipcRenderer.send('project:setDocument', state),
   },
+  exportTextFiles: (files) => ipcRenderer.invoke('export:textFiles', files),
   exportText: (suggestedName, text, kind) => ipcRenderer.invoke('export:text', suggestedName, text, kind),
   importJson: () => ipcRenderer.invoke('import:json'),
   exportPng: (suggestedName, data) => ipcRenderer.invoke('export:png', suggestedName, data),
+  exportReport: (suggestedName, html, markdown) => ipcRenderer.invoke('export:report', suggestedName, html, markdown),
   assets: {
     pick: (kind) => ipcRenderer.invoke('assets:pick', kind),
     resolve: (path) => ipcRenderer.invoke('assets:resolve', path),

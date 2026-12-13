@@ -67,6 +67,8 @@ export interface SceneObject extends Placement {
   /** Uniform scale. Imported files are often in cm (0.01) or mm (0.001). */
   scale: number;
   visible: boolean;
+  /** Base colour as #rrggbb. Unset uses the object's own default look. */
+  color?: string;
 }
 
 export interface CameraConfig extends Placement {
@@ -86,10 +88,18 @@ export interface SnapshotOptions {
   cameraInfo: boolean;
 }
 
+/** A saved camera: position, aim, lens and sensor. */
+export interface CameraBookmark {
+  id: string;
+  name: string;
+  camera: CameraConfig;
+}
+
 export interface Project {
   screens: Screen[];
   objects: SceneObject[];
   camera: CameraConfig;
+  bookmarks: CameraBookmark[];
   snapshot: SnapshotOptions;
 }
 
@@ -133,6 +143,7 @@ export type MenuAction =
   | 'save'
   | 'saveAs'
   | 'exportObj'
+  | 'report'
   | 'reloadCameras'
   | 'toggleSidebar'
   | 'toggleHelp';
@@ -147,7 +158,11 @@ export interface DesktopApi {
     setDocument(state: { name: string; dirty: boolean }): void;
   };
   exportText(suggestedName: string, text: string, kind: 'obj' | 'json'): Promise<string | null>;
+  /** Writes several text files into a folder the user picks. Resolves to that folder, or null if cancelled. */
+  exportTextFiles(files: { name: string; text: string }[]): Promise<{ folder: string; count: number } | null>;
   exportPng(suggestedName: string, data: ArrayBuffer): Promise<string | null>;
+  /** Prints `html` to a PDF the user picks, and writes `markdown` beside it with the same name. */
+  exportReport(suggestedName: string, html: string, markdown: string): Promise<{ pdf: string; markdown: string } | null>;
   importJson(): Promise<string | null>;
   assets: {
     pick(kind: 'media' | 'model'): Promise<AssetHandle | null>;

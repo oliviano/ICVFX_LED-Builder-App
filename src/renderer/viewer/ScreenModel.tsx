@@ -109,6 +109,7 @@ export function ScreenModel({ id }: { id: string }) {
   const isActive = useApp((s) => s.activeScreenId === id);
   const multiple = useApp((s) => s.screens.length > 1);
   const isCineMode = useApp((s) => s.camera.isCineMode);
+  const capturing = useApp((s) => s.capturing);
   const missing = useApp((s) => (screen?.media.kind === 'file' ? s.missing.includes(screen.media.path) : false));
   const setActiveScreen = useApp((s) => s.setActiveScreen);
   const grab = useApp((s) => s.grab);
@@ -189,7 +190,7 @@ export function ScreenModel({ id }: { id: string }) {
       )}
 
       {/* Outline of the screen being edited, when there is more than one. Depth-tested, so objects in front hide it. */}
-      {multiple && isActive && !isCineMode && (
+      {multiple && isActive && !isCineMode && !capturing && (
         <lineSegments geometry={outline}>
           <lineBasicMaterial color="#60a5fa" />
         </lineSegments>
