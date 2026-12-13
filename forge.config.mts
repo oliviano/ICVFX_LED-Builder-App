@@ -13,13 +13,19 @@ const config: ForgeConfig = {
     executableName: 'led-builder',
     appBundleId: 'nz.o2d.icvfx.ledbuilder',
     appCategoryType: 'public.app-category.video',
+    // Extension is resolved per platform: icon.icns (macOS), icon.ico (Windows)
+    icon: 'assets/icons/icon',
   },
   rebuildConfig: {},
   makers: [
     // Windows installer (run `npm run make` on Windows)
-    new MakerSquirrel({ name: 'led_builder', setupExe: 'LED-Builder-Setup.exe' }),
+    new MakerSquirrel({
+      name: 'led_builder',
+      setupExe: 'LED-Builder-Setup.exe',
+      setupIcon: 'assets/icons/icon.ico',
+    }),
     // macOS: drag-to-Applications disk image, plus a plain zip
-    new MakerDMG({ name: 'LED Builder' }),
+    new MakerDMG({ name: 'LED Builder', icon: 'assets/icons/icon.icns' }),
     new MakerZIP({}, ['darwin', 'win32']),
   ],
   plugins: [

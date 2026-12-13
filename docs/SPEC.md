@@ -1,6 +1,6 @@
 # O2D ICVFX LED Builder — Desktop Spec
 
-Status: v1.1 · 2026-12-13 (sections 3-6 describe v1.0; **section 8 lists what v1.1 changed and takes precedence**)
+Status: v1.2 · 2026-12-14 (sections 3-6 describe v1.0; section 8 lists what v1.1 changed; **section 9 lists what v1.2 changed and takes precedence**)
 Source of truth for behaviour: the web build in `Dev_PreviousBuild/ICVFX_LED-Builder-main` (devlog v0.3.5).
 
 ## 1. Purpose
@@ -150,7 +150,7 @@ main process (Node)             preload (contextBridge)        renderer (React)
 - **Placement**: position X/Y/Z (m) and rotation yaw / tilt / roll (degrees, applied in that order). Tilt -90 makes a
   ceiling, +90 a floor. Editable numerically or with the viewport gizmo ("Use Gizmo").
 - Stats panel shows the selected screen plus totals across all screens.
-- OBJ export writes every screen into one file, in world space, one `o` object per screen.
+- OBJ export writes every screen into one file, in world space, one `o` object per screen. (Options added in 9.8.)
 - "Look At Screen" and the distance readout use the selected screen's centre.
 
 ### 8.2 Scene objects and gizmo
@@ -162,7 +162,7 @@ main process (Node)             preload (contextBridge)        renderer (React)
 - Imported models are referenced by file path; a missing file shows an amber placeholder box and a Relink action.
   OBJ files get a neutral clay material (no .mtl support); FBX keeps its own materials, but external texture files
   are not loaded.
-- The built-in car is procedural geometry, standing in until a production model is supplied.
+- The built-in car was procedural geometry in v1.1. It is now a bundled model: see 9.6.
 
 ### 8.3 Presets vs project files
 - A **screen preset** stores geometry only (tile spec, columns, rows, curve) and is applied to the selected screen.
@@ -199,7 +199,7 @@ main process (Node)             preload (contextBridge)        renderer (React)
 | Z / X | Focal length -/+ 1mm (Shift: 10mm) |
 | Shift / Alt held with keys | 4x faster / 4x finer |
 
-Keys are ignored while typing in a field. A legend is shown in the viewport.
+Keys are ignored while typing in a field. The controls are listed at the bottom left of the viewport (see 9.1).
 
 ### 8.7 Removed
 - The AI assistant and Settings dialog are removed from the UI and menu. The main-process code and the two dialog
@@ -209,3 +209,84 @@ Keys are ignored while typing in a field. A legend is shown in the viewport.
 See `src/shared/types.ts`: `Project { screens: Screen[]; objects: SceneObject[]; camera: CameraConfig }`,
 `Screen = ScreenGeometry + Placement + { id, name, originX, originY, media, textureFit }`,
 `ScreenPreset { id, name, createdAt, geometry: ScreenGeometry }`.
+
+## 9. v1.2 changes
+
+### 9.1 Viewport and side panel
+- The side panel is wider (376 px) and can be collapsed for a full-window viewport: button in the panel header,
+  View > Show / Hide Side Panel, Cmd/Ctrl+B. A button at the top left brings it back.
+- The tab bar is taller, with larger icons, and has five tabs: Layout, Media, Camera, Scene, Report.
+- **Navigation help** is two short lines at the bottom left of the viewport in both views (in Cine Mode they sit
+  under the sensor frame). A `?` button at the bottom right shows or hides them; F1 and
+  View > Show / Hide Viewport Help do the same. The setting is an app preference, remembered between launches.
+- The wall stats panel (top right) has a minimise button; minimised it shows the screen name and resolution on one
+  line. Remembered between launches.
+- The outline of the selected screen is a depth-tested perimeter line, so objects in front of the screen hide it.
+
+### 9.2 Selecting and moving
+- Click selects a screen or object. **Double-click** selects it and puts the gizmo on it in move mode.
+- **W / E** switch the gizmo to move / rotate. With nothing picked up they put the gizmo on the active screen.
+  Esc puts it away. Clicking in the viewport takes keyboard focus out of side-panel fields so the keys work.
+
+### 9.3 Snapshot (Cine Mode)
+- A Snapshot button at the bottom right of the camera view opens two options and Save Snapshot…:
+  - **Crop to sensor**: only the area inside the frame lines. Off saves the whole viewport, with the red frame line
+    and the dimmed surround as shown on screen.
+  - **Camera info**: the same readout as the viewport (camera and sensor mode, focal-length badge, FOV, aspect
+    ratio, distance to the selected screen).
+- Both options are stored in the project file (`snapshot`). Navigation help is never part of the image.
+- Saved as PNG at the viewport's pixel size, on the viewport's dark backdrop.
+
+### 9.4 Camera bookmarks (Camera tab)
+- **Save Current** stores the camera's position, pan / tilt, focal length, body and sensor mode.
+- Each bookmark has Go (moves the camera there and enters Cine Mode), an editable name, overwrite with the current
+  camera, and delete. Bookmarks are stored in the project file (`bookmarks`).
+
+### 9.5 Test pattern options (Media tab)
+- Switches per screen: **Tile numbers**, **Info box** (name and size plate) and **Logo**.
+- **Custom Logo…** uses an image file in place of the built-in O2D mark; it is drawn as supplied, in proportion,
+  inside the centre ring. The file is referenced by path like other project media (missing files are flagged).
+- The hue sweep is no longer a straight ramp: red and orange cover roughly the top-left third and the green band
+  is about half as wide. The stops are `HUE_STOPS` in `src/renderer/lib/testPattern.ts`.
+
+### 9.6 Scene objects
+- The built-in **Car** is a bundled model (`src/renderer/assets/Car.obj`, Ford Explorer 2011, about
+  5.0 x 2.3 x 1.66 m, in metres). It stands side-on to a camera looking down Z, nose toward +X. As the OBJ has no
+  material file, part looks (glass, tyres, rims, trim, interior) are assigned by part name.
+- Every object has a **base colour** (`color`, `#rrggbb`, optional): picker, eight swatches and Reset.
+  - Car: paint only. Stand-in and imported OBJ: the whole model. Imported FBX: keeps the file's own materials
+    until a colour is chosen, which then overrides them all.
+
+### 9.7 Report (Report tab, File > Create Report…, Cmd/Ctrl+Shift+E)
+- The tab lists the views to include: **3/4 view**, **Top view**, **Current camera**, and one tick per camera
+  bookmark (new bookmarks are ticked by default).
+- Output is a **PDF** (A4 landscape) and a **Markdown** file with the same name beside it.
+  - Page 1: summary tables for screens, cameras and scene objects.
+  - Screen details: per screen, LED panel count (columns x rows), panel size, pixel pitch, resolution, dimensions,
+    curve (angle per joint or the individual joint angles, total angle, radius for uniform curves, straight-line
+    width, depth), origin point, position, rotation and content.
+  - One page per view. The 3/4 view frames every screen and visible object from above. The top view is a plan
+    with screens drawn in blue (name and size), cameras in red with their horizontal field of view, and a scale
+    bar; the front of the stage (+Z) is at the bottom. Camera views are cropped to the sensor with the readout.
+- The Markdown file holds the same tables for pasting into other documents; it lists the views but has no images.
+- Views are rendered from the live viewport at its current size; gizmos and editing outlines are hidden while they
+  are captured. The PDF is printed in the main process from generated HTML in a hidden window with scripting off.
+- Only the PDF goes through the save dialog; the Markdown file is written beside it without a separate prompt.
+
+### 9.8 OBJ export options
+- Export OBJ opens an options step first.
+  - **One file with all screens**: each screen is a named object, placed as in the scene.
+  - **A separate file for each screen**: the user picks a folder; files are named `<Screen>_<columns>x<rows>.obj`.
+    Existing files with those names are only replaced after confirmation.
+  - **Centre at 0, 0, 0** (separate files, or a single-screen project): position and rotation are ignored, so the
+    screen's origin point sits at 0, 0, 0 and it faces +Z.
+
+### 9.9 Data model additions
+`Project` gains `bookmarks: CameraBookmark[]` (`{ id, name, camera }`) and `snapshot: SnapshotOptions`
+(`{ cropToSensor, cameraInfo }`). `SceneObject` gains optional `color`. The pattern form of `ScreenMedia` is
+`{ kind: 'pattern', labels, info, logo, logoPath? }`. The file format is still `schemaVersion: 2`; files saved
+before these fields existed open with defaults (no bookmarks, both snapshot options on, info box and logo on).
+
+### 9.10 Not yet covered
+- FBX import and colour override on imported models have not been tested with real files.
+- No Windows build has been made or tested from this machine.

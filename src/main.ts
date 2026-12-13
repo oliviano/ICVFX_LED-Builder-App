@@ -526,6 +526,16 @@ function buildMenu() {
 // Window
 // ---------------------------------------------------------------------------
 
+/**
+ * Packaged builds get their icon from forge.config.mts. In development (`npm start`) the app runs
+ * inside the stock Electron binary, so the icon has to be set by hand.
+ */
+function devIconPath(): string | undefined {
+  if (app.isPackaged) return undefined;
+  const file = path.join(app.getAppPath(), 'assets/icons/icon.png');
+  return fs.existsSync(file) ? file : undefined;
+}
+
 function createWindow() {
   documentDirty = false;
   mainWindow = new BrowserWindow({
@@ -535,6 +545,8 @@ function createWindow() {
     minHeight: 600,
     title: APP_TITLE,
     backgroundColor: '#000000',
+    // Windows and Linux take the window icon here; macOS ignores it and uses the Dock icon.
+    icon: devIconPath(),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -583,6 +595,8 @@ void app.whenReady().then(() => {
   registerMediaProtocol();
   registerIpc();
   buildMenu();
+  const devIcon = devIconPath();
+  if (devIcon && process.platform === 'darwin') app.dock?.setIcon(devIcon);
   createWindow();
 
   app.on('activate', () => {
