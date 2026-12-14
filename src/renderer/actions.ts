@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { AssetHandle } from '@shared/types';
 import { generateScreensOBJ } from './lib/geometry';
 import { buildReport, reportHtml, reportMarkdown, type ReportView } from './lib/report';
 import { patternSize, renderPatternPng } from './lib/testPattern';
@@ -47,10 +48,14 @@ export async function openProject() {
     const project = parseProject(opened.text);
     // Ask the main process to serve each referenced file; note the ones that have gone missing.
     const missing: string[] = [];
+    const found: AssetHandle[] = [];
     for (const path of new Set(projectAssetPaths(project))) {
-      if (!(await window.api.assets.resolve(path))) missing.push(path);
+      const handle = await window.api.assets.resolve(path);
+      if (handle) found.push(handle);
+      else missing.push(path);
     }
     useApp.getState().loadProject(opened.path, project, missing);
+    for (const handle of found) useApp.getState().markFound(handle.path, handle.modified);
     if (missing.length) {
       notify(`${missing.length} linked file${missing.length === 1 ? '' : 's'} not found: ${missing.map(fileName).join(', ')}`, true);
     }
@@ -155,7 +160,7 @@ export async function importModel() {
   const handle = await window.api.assets.pick('model');
   if (!handle) return;
   const state = useApp.getState();
-  state.markFound(handle.path);
+  state.markFound(handle.path, handle.modified);
   state.addObject('model', { path: handle.path, name: fileName(handle.path).replace(/\.[^.]+$/, '') });
 }
 
@@ -164,7 +169,7 @@ export async function relinkModel(objectId: string) {
   const handle = await window.api.assets.pick('model');
   if (!handle) return;
   const state = useApp.getState();
-  state.markFound(handle.path);
+  state.markFound(handle.path, handle.modified);
   state.updateObject(objectId, { path: handle.path });
 }
 
@@ -175,7 +180,7 @@ export async function dropFile(file: File) {
     notify('That file type is not supported. Use an image, a video (.mp4 .mov .webm) or a model (.obj .fbx).', true);
   } else if (handle.type === 'model') {
     const state = useApp.getState();
-    state.markFound(handle.path);
+    state.markFound(handle.path, handle.modified);
     state.addObject('model', { path: handle.path, name: fileName(handle.path).replace(/\.[^.]+$/, '') });
   } else {
     assignMedia(handle);

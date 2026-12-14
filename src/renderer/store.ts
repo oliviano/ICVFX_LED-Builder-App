@@ -218,6 +218,8 @@ interface AppState extends Project {
   camerasPath: string;
   /** Paths of project files (media, models) that could not be found on disk. */
   missing: string[];
+  /** Last-modified time of each linked model file, as of when it was last picked, dropped or opened. */
+  modified: Record<string, number>;
   /** Viewport control hints (F1). An app preference, not part of the project. */
   showHelp: boolean;
   /** True while report views are rendered: editing helpers in the viewport hide themselves. */
@@ -257,7 +259,8 @@ interface AppState extends Project {
   newProject: () => void;
   loadProject: (path: string, project: Project, missing: string[]) => void;
   markSaved: (path: string) => void;
-  markFound: (path: string) => void;
+  /** Notes that a file is on disk again and, when given, when it last changed. */
+  markFound: (path: string, modified?: number) => void;
   setPresets: (presets: ScreenPreset[]) => void;
   setCameras: (cameras: CameraPreset[], path: string) => void;
 }
@@ -276,6 +279,7 @@ export const useApp = create<AppState>((set, get) => ({
   cameras: cameraList,
   camerasPath: '',
   missing: [],
+  modified: {},
   showHelp: typeof localStorage === 'undefined' || localStorage.getItem('showHelp') !== '0',
   capturing: false,
 
@@ -449,7 +453,11 @@ export const useApp = create<AppState>((set, get) => ({
     }),
 
   markSaved: (path) => set({ filePath: path, dirty: false }),
-  markFound: (path) => set((s) => ({ missing: s.missing.filter((p) => p !== path) })),
+  markFound: (path, modified) =>
+    set((s) => ({
+      missing: s.missing.filter((p) => p !== path),
+      modified: modified === undefined || s.modified[path] === modified ? s.modified : { ...s.modified, [path]: modified },
+    })),
 
   setPresets: (presets) => {
     set({ presets });

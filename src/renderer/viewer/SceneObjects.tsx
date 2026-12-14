@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -211,12 +211,24 @@ class ModelBoundary extends Component<{ children: ReactNode; resetKey: string },
 
 function ImportedModel({ path, color }: { path: string; color?: string }) {
   const missing = useApp((s) => s.missing.includes(path));
+  // The loader caches by URL, so the file's modified time is part of it: picking, dropping or relinking a
+  // file that was re-exported to the same path loads the new version instead of the one already in memory.
+  const url = assetUrl(path, useApp((s) => s.modified[path]));
+  const isFbx = path.toLowerCase().endsWith('.fbx');
+  const loaded = useRef<{ url: string; isFbx: boolean } | null>(null);
+  useEffect(() => {
+    const previous = loaded.current;
+    if (previous && previous.url !== url) {
+      if (previous.isFbx) useLoader.clear(FBXLoader, previous.url);
+      else useLoader.clear(OBJLoader, previous.url);
+    }
+    loaded.current = { url, isFbx };
+  }, [url, isFbx]);
   if (missing) return <Proxy color="#f59e0b" />;
-  const url = assetUrl(path);
   return (
     <ModelBoundary resetKey={url}>
       <Suspense fallback={<Proxy color="#71717a" />}>
-        {path.toLowerCase().endsWith('.fbx') ? <FbxModel url={url} color={color} /> : <ObjModel url={url} color={color} />}
+        {isFbx ? <FbxModel url={url} color={color} /> : <ObjModel url={url} color={color} />}
       </Suspense>
     </ModelBoundary>
   );

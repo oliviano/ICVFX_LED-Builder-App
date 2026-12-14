@@ -126,6 +126,8 @@ export type AssetType = MediaType | 'model';
 export interface AssetHandle {
   path: string;
   type: AssetType;
+  /** When the file last changed on disk (ms since epoch). Lets the renderer notice a re-exported file. */
+  modified: number;
 }
 
 export interface AIConfigResponse {
@@ -192,5 +194,9 @@ export interface DesktopApi {
   onMenu(handler: (action: MenuAction) => void): () => void;
 }
 
-/** URL the renderer loads a served asset from. */
-export const assetUrl = (path: string) => `media://file/${encodeURIComponent(path)}`;
+/**
+ * URL the renderer loads a served asset from. Pass the file's `modified` time as `version` where loads are
+ * cached by URL (models), so a file that changed on disk is fetched again instead of reused.
+ */
+export const assetUrl = (path: string, version?: number) =>
+  `media://file/${encodeURIComponent(path)}${version ? `?v=${Math.round(version)}` : ''}`;

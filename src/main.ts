@@ -55,9 +55,15 @@ const servedMedia = new Set<string>();
 
 function assetHandle(filePath: string): AssetHandle | null {
   const info = ASSET_TYPES[path.extname(filePath).toLowerCase()];
-  if (!info || !fs.existsSync(filePath)) return null;
+  if (!info) return null;
+  let modified: number;
+  try {
+    modified = fs.statSync(filePath).mtimeMs;
+  } catch {
+    return null; // missing or unreadable
+  }
   servedMedia.add(filePath);
-  return { path: filePath, type: info.type };
+  return { path: filePath, type: info.type, modified };
 }
 
 // ---------------------------------------------------------------------------
